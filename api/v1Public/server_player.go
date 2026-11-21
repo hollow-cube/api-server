@@ -25,15 +25,15 @@ func (s *Server) GetPlayerStatus(ctx context.Context, request AuthenticatedReque
 		var sessionCode *string = nil
 
 		if sessionType == PlayerActivityPlaying && session.PMapID != nil {
-			mapData, err := s.mapStore.GetPublishedMapById(ctx, *session.PMapID)
+			m, err := s.mapStore.GetPublishedMapSummary(ctx, *session.PMapID)
 			if err != nil && !errors.Is(err, mapdb.ErrNoRows) {
 				return nil, err
-			} else if err == nil && mapData.PublishedMap.OptName != nil && mapData.PublishedMap.PublishedID != nil {
-				pid := *mapData.PublishedMap.PublishedID
+			} else if err == nil && m.OptName != nil && m.PublishedID != nil {
+				pid := *m.PublishedID
 				code := fmt.Sprintf("%03d-%03d-%03d", pid/1000000, (pid/1000)%1000, pid%1000)
 
-				sessionName = mapData.PublishedMap.OptName
-				sessionId = &mapData.PublishedMap.ID
+				sessionName = m.OptName
+				sessionId = &m.ID
 				sessionCode = &code
 			}
 		}

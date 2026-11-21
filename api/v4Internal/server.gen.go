@@ -17,31 +17,14 @@ type RegisterParams struct {
 // RegisterRoutes registers all API routes on the given ServeMux.
 func RegisterRoutes(s *Server, params RegisterParams) {
 	h := &handlers{server: s}
-	params.Mux.HandleFunc("POST "+params.BaseURL+"/auth/grant", h.createLaunchGrant)
 	params.Mux.HandleFunc("GET "+params.BaseURL+"/interactions/commands", h.getCommands)
 	params.Mux.HandleFunc("POST "+params.BaseURL+"/interactions", h.executeInteraction)
-	params.Mux.HandleFunc("GET "+params.BaseURL+"/maps/{mapId}/files", h.listMapFiles)
-	params.Mux.HandleFunc("GET "+params.BaseURL+"/maps/{mapId}/files/{path...}", h.getMapFile)
 	params.Mux.HandleFunc("POST "+params.BaseURL+"/players", h.createPlayerData)
 }
 
 // handlers wraps the server and provides HTTP handler methods.
 type handlers struct {
 	server *Server
-}
-
-func (h *handlers) createLaunchGrant(w http.ResponseWriter, r *http.Request) {
-	var body CreateLaunchGrantRequest
-	if err := runtime.DecodeJSON(r, &body); err != nil {
-		runtime.WriteBadRequest(w, "invalid request body")
-		return
-	}
-	resp, err := h.server.CreateLaunchGrant(r.Context(), body)
-	if err != nil {
-		runtime.HandleError(w, err)
-		return
-	}
-	runtime.WriteJSON(w, 201, resp)
 }
 
 func (h *handlers) getCommands(w http.ResponseWriter, r *http.Request) {
@@ -65,29 +48,6 @@ func (h *handlers) executeInteraction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	runtime.WriteJSON(w, 200, resp)
-}
-
-func (h *handlers) listMapFiles(w http.ResponseWriter, r *http.Request) {
-	var req MapRequest
-	req.MapID = r.PathValue("mapId")
-	resp, err := h.server.ListMapFiles(r.Context(), req)
-	if err != nil {
-		runtime.HandleError(w, err)
-		return
-	}
-	runtime.WriteJSON(w, 200, resp)
-}
-
-func (h *handlers) getMapFile(w http.ResponseWriter, r *http.Request) {
-	var req GetMapFileRequest
-	req.MapID = r.PathValue("mapId")
-	req.Path = r.PathValue("path")
-	resp, err := h.server.GetMapFile(r.Context(), req)
-	if err != nil {
-		runtime.HandleError(w, err)
-		return
-	}
-	runtime.WriteStream(w, 200, resp)
 }
 
 func (h *handlers) createPlayerData(w http.ResponseWriter, r *http.Request) {

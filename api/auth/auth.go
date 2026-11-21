@@ -6,10 +6,7 @@ import (
 	"strings"
 
 	v31 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
-	"github.com/hollow-cube/api-server/config"
-	"github.com/hollow-cube/api-server/internal/db"
 	"github.com/hollow-cube/api-server/internal/playerdb"
-	"github.com/redis/rueidis"
 	"go.uber.org/fx"
 	"go.uber.org/zap"
 
@@ -20,8 +17,6 @@ import (
 
 var publicEndpoints = []string{
 	"/_external/*",
-	"/v1/auth/redeem",
-	"/v1/auth/token",
 	"/v2/players/recap/*",
 	"/v2/payments/tebex/webhook",
 	"/v2/payments/tebex/basket",
@@ -30,29 +25,15 @@ var publicEndpoints = []string{
 type ServerParams struct {
 	fx.In
 
-	Conf         *config.Config
-	Keyring      *TokenKeyring
-	PlayerStore  *playerdb.Store
-	SessionStore *db.Queries
-	Redis        rueidis.Client
+	PlayerStore *playerdb.Store
 }
 
 type Server struct {
-	keyring      *TokenKeyring
-	playerStore  *playerdb.Store
-	sessionStore *db.Queries
-	redis        rueidis.Client
-	externalURL  string
+	playerStore *playerdb.Store
 }
 
 func NewServer(params ServerParams) *Server {
-	return &Server{
-		keyring:      params.Keyring,
-		playerStore:  params.PlayerStore,
-		sessionStore: params.SessionStore,
-		redis:        params.Redis,
-		externalURL:  params.Conf.Auth.ExternalURL,
-	}
+	return &Server{playerStore: params.PlayerStore}
 }
 
 type authState struct {
@@ -79,12 +60,6 @@ func (s *Server) Check(ctx context.Context, request *auth.CheckRequest) (res *au
 	apiKeyStr := req.Headers["x-api-key"]
 	if strings.HasPrefix(apiKeyStr, ApiKeyPrefix) {
 		result, err = s.checkApiKey(ctx, apiKeyStr)
-	} else {
-		authorization := req.Headers["authorization"]
-		if strings.HasPrefix(authorization, "DPoP ") {
-			rawToken := strings.TrimPrefix(authorization, "DPoP ")
-			result, err = s.checkDpopToken(ctx, req, rawToken)
-		}
 	}
 
 	// Fail closed: an internal error must never become a transport error that

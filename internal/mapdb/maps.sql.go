@@ -9,55 +9,6 @@ import (
 	"context"
 )
 
-const getMapById = `-- name: GetMapById :one
-select id, owner, m_type, created_at, updated_at, verification, authz_key, file_id, legacy_map_id, published_id, published_at, quality_override, opt_name, opt_icon, size, opt_variant, opt_subvariant, opt_spawn_point, opt_only_sprint, opt_no_sprint, opt_no_jump, opt_no_sneak, opt_boat, opt_extra, opt_tags, ext, deleted_at, deleted_by, deleted_reason, protocol_version, contest, listed, total_likes, leaderboard
-from maps
-where deleted_at is null
-  and id = $1
-`
-
-func (q *Queries) GetMapById(ctx context.Context, id string) (Map, error) {
-	row := q.db.QueryRow(ctx, getMapById, id)
-	var i Map
-	err := row.Scan(
-		&i.ID,
-		&i.Owner,
-		&i.MType,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Verification,
-		&i.AuthzKey,
-		&i.FileID,
-		&i.LegacyMapID,
-		&i.PublishedID,
-		&i.PublishedAt,
-		&i.QualityOverride,
-		&i.OptName,
-		&i.OptIcon,
-		&i.Size,
-		&i.OptVariant,
-		&i.OptSubvariant,
-		&i.OptSpawnPoint,
-		&i.OptOnlySprint,
-		&i.OptNoSprint,
-		&i.OptNoJump,
-		&i.OptNoSneak,
-		&i.OptBoat,
-		&i.OptExtra,
-		&i.OptTags,
-		&i.Ext,
-		&i.DeletedAt,
-		&i.DeletedBy,
-		&i.DeletedReason,
-		&i.ProtocolVersion,
-		&i.Contest,
-		&i.Listed,
-		&i.TotalLikes,
-		&i.Leaderboard,
-	)
-	return i, err
-}
-
 const getMapIsolateConfig = `-- name: GetMapIsolateConfig :one
 select size, opt_extra
 from maps
@@ -77,62 +28,24 @@ func (q *Queries) GetMapIsolateConfig(ctx context.Context, id string) (GetMapIso
 	return i, err
 }
 
-const getPublishedMapById = `-- name: GetPublishedMapById :one
-select maps_published.id, maps_published.owner, maps_published.m_type, maps_published.created_at, maps_published.updated_at, maps_published.verification, maps_published.authz_key, maps_published.file_id, maps_published.legacy_map_id, maps_published.published_id, maps_published.published_at, maps_published.quality_override, maps_published.opt_name, maps_published.opt_icon, maps_published.size, maps_published.opt_variant, maps_published.opt_subvariant, maps_published.opt_spawn_point, maps_published.opt_only_sprint, maps_published.opt_no_sprint, maps_published.opt_no_jump, maps_published.opt_no_sneak, maps_published.opt_boat, maps_published.opt_extra, maps_published.opt_tags, maps_published.ext, maps_published.deleted_at, maps_published.deleted_by, maps_published.deleted_reason, maps_published.protocol_version, maps_published.contest, maps_published.listed, maps_published.total_likes, maps_published.leaderboard, maps_published.tags, maps_published.play_count, maps_published.win_count, maps_published.clear_rate, maps_published.difficulty,
-       array(select tag from map_tags where map_id = maps_published.id order by index)::map_tag[] as tags
-from maps_published
+const getPublishedMapSummary = `-- name: GetPublishedMapSummary :one
+select id, opt_name, published_id
+from maps
 where id = $1
+  and deleted_at is null
+  and published_at is not null
+  and published_id is not null
 `
 
-type GetPublishedMapByIdRow struct {
-	PublishedMap PublishedMap `json:"publishedMap"`
-	Tags         []MapTag     `json:"tags"`
+type GetPublishedMapSummaryRow struct {
+	ID          string  `json:"id"`
+	OptName     *string `json:"optName"`
+	PublishedID *int    `json:"publishedId"`
 }
 
-func (q *Queries) GetPublishedMapById(ctx context.Context, id string) (GetPublishedMapByIdRow, error) {
-	row := q.db.QueryRow(ctx, getPublishedMapById, id)
-	var i GetPublishedMapByIdRow
-	err := row.Scan(
-		&i.PublishedMap.ID,
-		&i.PublishedMap.Owner,
-		&i.PublishedMap.MType,
-		&i.PublishedMap.CreatedAt,
-		&i.PublishedMap.UpdatedAt,
-		&i.PublishedMap.Verification,
-		&i.PublishedMap.AuthzKey,
-		&i.PublishedMap.FileID,
-		&i.PublishedMap.LegacyMapID,
-		&i.PublishedMap.PublishedID,
-		&i.PublishedMap.PublishedAt,
-		&i.PublishedMap.QualityOverride,
-		&i.PublishedMap.OptName,
-		&i.PublishedMap.OptIcon,
-		&i.PublishedMap.Size,
-		&i.PublishedMap.OptVariant,
-		&i.PublishedMap.OptSubvariant,
-		&i.PublishedMap.OptSpawnPoint,
-		&i.PublishedMap.OptOnlySprint,
-		&i.PublishedMap.OptNoSprint,
-		&i.PublishedMap.OptNoJump,
-		&i.PublishedMap.OptNoSneak,
-		&i.PublishedMap.OptBoat,
-		&i.PublishedMap.OptExtra,
-		&i.PublishedMap.OptTags,
-		&i.PublishedMap.Ext,
-		&i.PublishedMap.DeletedAt,
-		&i.PublishedMap.DeletedBy,
-		&i.PublishedMap.DeletedReason,
-		&i.PublishedMap.ProtocolVersion,
-		&i.PublishedMap.Contest,
-		&i.PublishedMap.Listed,
-		&i.PublishedMap.TotalLikes,
-		&i.PublishedMap.Leaderboard,
-		&i.PublishedMap.Tags,
-		&i.PublishedMap.PlayCount,
-		&i.PublishedMap.WinCount,
-		&i.PublishedMap.ClearRate,
-		&i.PublishedMap.Difficulty,
-		&i.Tags,
-	)
+func (q *Queries) GetPublishedMapSummary(ctx context.Context, id string) (GetPublishedMapSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getPublishedMapSummary, id)
+	var i GetPublishedMapSummaryRow
+	err := row.Scan(&i.ID, &i.OptName, &i.PublishedID)
 	return i, err
 }
