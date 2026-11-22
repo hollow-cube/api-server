@@ -1,11 +1,11 @@
 -- name: GetMapIsolateConfig :one
-select size, opt_extra
+select size_class::text as size_class, extra
 from maps
 where deleted_at is null
   and id = $1;
 
 -- name: GetPublishedMapSummary :one
-select id, opt_name, published_id
+select id, name, published_id
 from maps
 where id = $1
   and deleted_at is null

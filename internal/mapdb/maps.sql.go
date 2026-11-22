@@ -10,26 +10,26 @@ import (
 )
 
 const getMapIsolateConfig = `-- name: GetMapIsolateConfig :one
-select size, opt_extra
+select size_class::text as size_class, extra
 from maps
 where deleted_at is null
   and id = $1
 `
 
 type GetMapIsolateConfigRow struct {
-	Size     int64  `json:"size"`
-	OptExtra []byte `json:"optExtra"`
+	SizeClass string `json:"sizeClass"`
+	Extra     []byte `json:"extra"`
 }
 
 func (q *Queries) GetMapIsolateConfig(ctx context.Context, id string) (GetMapIsolateConfigRow, error) {
 	row := q.db.QueryRow(ctx, getMapIsolateConfig, id)
 	var i GetMapIsolateConfigRow
-	err := row.Scan(&i.Size, &i.OptExtra)
+	err := row.Scan(&i.SizeClass, &i.Extra)
 	return i, err
 }
 
 const getPublishedMapSummary = `-- name: GetPublishedMapSummary :one
-select id, opt_name, published_id
+select id, name, published_id
 from maps
 where id = $1
   and deleted_at is null
@@ -38,14 +38,14 @@ where id = $1
 `
 
 type GetPublishedMapSummaryRow struct {
-	ID          string  `json:"id"`
-	OptName     *string `json:"optName"`
-	PublishedID *int    `json:"publishedId"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	PublishedID *int   `json:"publishedId"`
 }
 
 func (q *Queries) GetPublishedMapSummary(ctx context.Context, id string) (GetPublishedMapSummaryRow, error) {
 	row := q.db.QueryRow(ctx, getPublishedMapSummary, id)
 	var i GetPublishedMapSummaryRow
-	err := row.Scan(&i.ID, &i.OptName, &i.PublishedID)
+	err := row.Scan(&i.ID, &i.Name, &i.PublishedID)
 	return i, err
 }

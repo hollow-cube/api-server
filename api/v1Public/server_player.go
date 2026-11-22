@@ -28,11 +28,11 @@ func (s *Server) GetPlayerStatus(ctx context.Context, request AuthenticatedReque
 			m, err := s.mapStore.GetPublishedMapSummary(ctx, *session.PMapID)
 			if err != nil && !errors.Is(err, mapdb.ErrNoRows) {
 				return nil, err
-			} else if err == nil && m.OptName != nil && m.PublishedID != nil {
+			} else if err == nil && m.PublishedID != nil {
 				pid := *m.PublishedID
 				code := fmt.Sprintf("%03d-%03d-%03d", pid/1000000, (pid/1000)%1000, pid%1000)
 
-				sessionName = m.OptName
+				sessionName = &m.Name
 				sessionId = &m.ID
 				sessionCode = &code
 			}

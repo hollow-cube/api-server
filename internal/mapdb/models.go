@@ -12,6 +12,51 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type MapSize string
+
+const (
+	MapSizeNormal    MapSize = "normal"
+	MapSizeLarge     MapSize = "large"
+	MapSizeMassive   MapSize = "massive"
+	MapSizeColossal  MapSize = "colossal"
+	MapSizeUnlimited MapSize = "unlimited"
+)
+
+func (e *MapSize) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MapSize(s)
+	case string:
+		*e = MapSize(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MapSize: %T", src)
+	}
+	return nil
+}
+
+type NullMapSize struct {
+	MapSize MapSize `json:"mapSize"`
+	Valid   bool    `json:"valid"` // Valid is true if MapSize is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMapSize) Scan(value interface{}) error {
+	if value == nil {
+		ns.MapSize, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MapSize.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMapSize) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MapSize), nil
+}
+
 type MapTag string
 
 const (
@@ -175,6 +220,9 @@ type Map struct {
 	Listed          bool         `json:"listed"`
 	TotalLikes      int          `json:"totalLikes"`
 	Leaderboard     *Leaderboard `json:"leaderboard"`
+	Name            string       `json:"name"`
+	SizeClass       MapSize      `json:"sizeClass"`
+	Extra           []byte       `json:"extra"`
 }
 
 type MapBuilders struct {

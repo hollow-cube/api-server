@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/go-github/v56/github"
 	"github.com/google/uuid"
-	"github.com/hollow-cube/api-server/internal/pkg/model"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
@@ -84,7 +83,7 @@ func (t *Tracker) allocMapServerPod(ctx context.Context, mapId, isolateOverride 
 
 	instanceName := t.isolateConfig.DefaultSize
 	instanceSize := t.isolateConfig.Instances[t.isolateConfig.DefaultSize]
-	if rawWorldSize, ok := t.isolateConfig.WorldSizeMapping[mapSizeName(m.Size)]; ok && rawWorldSize != "" {
+	if rawWorldSize, ok := t.isolateConfig.WorldSizeMapping[m.SizeClass]; ok && rawWorldSize != "" {
 		if worldSize, ok := t.isolateConfig.Instances[rawWorldSize]; ok {
 			instanceName = rawWorldSize
 			instanceSize = worldSize
@@ -93,8 +92,8 @@ func (t *Tracker) allocMapServerPod(ctx context.Context, mapId, isolateOverride 
 
 	// gross, should handle this in sqlc gen
 	extra := make(map[string]interface{})
-	if m.OptExtra != nil {
-		_ = json.Unmarshal(m.OptExtra, &extra)
+	if m.Extra != nil {
+		_ = json.Unmarshal(m.Extra, &extra)
 	}
 
 	if rawOverrideSize, ok := extra["instance_size"].(string); ok && rawOverrideSize != "" {
@@ -220,21 +219,4 @@ func findImageTag() (string, map[string]string, error) {
 		return "", nil, fmt.Errorf("failed to read %s: %w", tiltFileName, err)
 	}
 	return string(data), nil, nil
-}
-
-func mapSizeName(size int64) string {
-	switch size {
-	case model.MapSizeNormal:
-		return "normal"
-	case model.MapSizeLarge:
-		return "large"
-	case model.MapSizeMassive:
-		return "massive"
-	case model.MapSizeColossal:
-		return "colossal"
-	case model.MapSizeUnlimited:
-		return "unlimited"
-	default:
-		return "normal"
-	}
 }
