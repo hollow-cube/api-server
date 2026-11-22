@@ -6,8 +6,6 @@ package db
 
 import (
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type MapState struct {
@@ -23,24 +21,6 @@ type MapWorld struct {
 	ServerID  string
 	CreatedAt time.Time
 	Type      *string
-}
-
-type PlayerSession struct {
-	PlayerID        string
-	CreatedAt       time.Time
-	ProxyID         string
-	ServerID        *string
-	Hidden          bool
-	Username        *string
-	SkinTexture     string
-	SkinSignature   string
-	PType           *string
-	PState          *string
-	PInstanceID     *string
-	PMapID          *string
-	PStartTime      *time.Time
-	LastSeen        pgtype.Timestamptz
-	ProtocolVersion int32
 }
 
 type ServerState struct {

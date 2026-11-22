@@ -26,7 +26,7 @@ type PlayerStatus struct {
 	Activity *PlayerActivity `json:"activity"`
 }
 
-func GetPlayerActivityTypeFromSession(session db.PlayerSession) PlayerActivityType {
+func GetPlayerActivityTypeFromSession(session db.GetPlayerSessionRow) PlayerActivityType {
 	if session.PType != nil {
 		switch *session.PType {
 		case "mapmaker:hub":

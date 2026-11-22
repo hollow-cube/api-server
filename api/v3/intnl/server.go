@@ -604,7 +604,7 @@ func (response rawPlayerDataResponse) VisitCreateSessionResponse(w http.Response
 	return err
 }
 
-func sessionToApi(session *db.PlayerSession) PlayerSession {
+func sessionToApi(session *db.GetPlayerSessionRow) PlayerSession {
 	serverId := ""
 	if session.ServerID != nil {
 		serverId = *session.ServerID
@@ -624,7 +624,7 @@ func sessionToApi(session *db.PlayerSession) PlayerSession {
 		ProxyId:   session.ProxyID,
 		ServerId:  serverId,
 		Hidden:    session.Hidden,
-		Username:  *session.Username,
+		Username:  session.Username,
 		Skin: &PlayerSkin{
 			Texture:   session.SkinTexture,
 			Signature: session.SkinSignature,

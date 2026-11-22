@@ -8,6 +8,8 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deletePlayerSession = `-- name: DeletePlayerSession :one
@@ -15,43 +17,60 @@ delete
 from player_sessions
 where player_id = $1
   and ($2::text is null or proxy_id = $2::text)
-returning player_id, created_at, proxy_id, server_id, hidden, username, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version
+returning created_at
 `
 
 // proxy_id is a fence: when set, the delete only lands if the session is still held by that proxy,
 // so a proxy the player has already left cannot delete the session they made somewhere else.
-func (q *Queries) DeletePlayerSession(ctx context.Context, playerID string, proxyID *string) (*PlayerSession, error) {
+func (q *Queries) DeletePlayerSession(ctx context.Context, playerID string, proxyID *string) (time.Time, error) {
 	row := q.db.QueryRow(ctx, deletePlayerSession, playerID, proxyID)
-	var i PlayerSession
-	err := row.Scan(
-		&i.PlayerID,
-		&i.CreatedAt,
-		&i.ProxyID,
-		&i.ServerID,
-		&i.Hidden,
-		&i.Username,
-		&i.SkinTexture,
-		&i.SkinSignature,
-		&i.PType,
-		&i.PState,
-		&i.PInstanceID,
-		&i.PMapID,
-		&i.PStartTime,
-		&i.LastSeen,
-		&i.ProtocolVersion,
-	)
-	return &i, err
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const getPlayerSession = `-- name: GetPlayerSession :one
-select player_id, created_at, proxy_id, server_id, hidden, username, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version
-from player_sessions
-where player_id = $1
+select s.player_id,
+       s.created_at,
+       s.proxy_id,
+       s.server_id,
+       s.hidden,
+       pd.username,
+       s.skin_texture,
+       s.skin_signature,
+       s.p_type,
+       s.p_state,
+       s.p_instance_id,
+       s.p_map_id,
+       s.p_start_time,
+       s.last_seen,
+       s.protocol_version
+from player_sessions s
+         join player_data pd on pd.id = s.player_id
+where s.player_id = $1
 `
 
-func (q *Queries) GetPlayerSession(ctx context.Context, playerID string) (*PlayerSession, error) {
+type GetPlayerSessionRow struct {
+	PlayerID        string
+	CreatedAt       time.Time
+	ProxyID         string
+	ServerID        *string
+	Hidden          bool
+	Username        string
+	SkinTexture     string
+	SkinSignature   string
+	PType           *string
+	PState          *string
+	PInstanceID     *string
+	PMapID          *string
+	PStartTime      *time.Time
+	LastSeen        pgtype.Timestamptz
+	ProtocolVersion int32
+}
+
+func (q *Queries) GetPlayerSession(ctx context.Context, playerID string) (*GetPlayerSessionRow, error) {
 	row := q.db.QueryRow(ctx, getPlayerSession, playerID)
-	var i PlayerSession
+	var i GetPlayerSessionRow
 	err := row.Scan(
 		&i.PlayerID,
 		&i.CreatedAt,
@@ -73,19 +92,54 @@ func (q *Queries) GetPlayerSession(ctx context.Context, playerID string) (*Playe
 }
 
 const listPlayerSessions = `-- name: ListPlayerSessions :many
-select player_id, created_at, proxy_id, server_id, hidden, username, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version
-from player_sessions
+
+select s.player_id,
+       s.created_at,
+       s.proxy_id,
+       s.server_id,
+       s.hidden,
+       pd.username,
+       s.skin_texture,
+       s.skin_signature,
+       s.p_type,
+       s.p_state,
+       s.p_instance_id,
+       s.p_map_id,
+       s.p_start_time,
+       s.last_seen,
+       s.protocol_version
+from player_sessions s
+         join player_data pd on pd.id = s.player_id
 `
 
-func (q *Queries) ListPlayerSessions(ctx context.Context) ([]*PlayerSession, error) {
+type ListPlayerSessionsRow struct {
+	PlayerID        string
+	CreatedAt       time.Time
+	ProxyID         string
+	ServerID        *string
+	Hidden          bool
+	Username        string
+	SkinTexture     string
+	SkinSignature   string
+	PType           *string
+	PState          *string
+	PInstanceID     *string
+	PMapID          *string
+	PStartTime      *time.Time
+	LastSeen        pgtype.Timestamptz
+	ProtocolVersion int32
+}
+
+// The username is player_data's; player_sessions.username is no longer written.
+func (q *Queries) ListPlayerSessions(ctx context.Context) ([]*ListPlayerSessionsRow, error) {
 	rows, err := q.db.Query(ctx, listPlayerSessions)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []*PlayerSession
+	var items []*ListPlayerSessionsRow
 	for rows.Next() {
-		var i PlayerSession
+		var i ListPlayerSessionsRow
 		if err := rows.Scan(
 			&i.PlayerID,
 			&i.CreatedAt,
@@ -153,24 +207,41 @@ func (q *Queries) UpdatePlayerLastSeenByServer(ctx context.Context, column1 stri
 }
 
 const upsertPlayerSession = `-- name: UpsertPlayerSession :one
-insert into player_sessions(player_id, proxy_id, server_id, hidden, username, skin_texture, skin_signature,
-                            protocol_version,
-                            p_type, p_state, p_instance_id, p_map_id, p_start_time)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-on conflict (player_id) do update
-  set proxy_id         = excluded.proxy_id,
-      server_id        = excluded.server_id,
-      hidden           = excluded.hidden,
-      username         = excluded.username,
-      skin_texture     = excluded.skin_texture,
-      skin_signature   = excluded.skin_signature,
-      protocol_version = excluded.protocol_version,
-      p_type           = excluded.p_type,
-      p_state          = excluded.p_state,
-      p_instance_id    = excluded.p_instance_id,
-      p_map_id         = excluded.p_map_id,
-      p_start_time     = excluded.p_start_time
-returning player_id, created_at, proxy_id, server_id, hidden, username, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version
+with s as (
+    insert into player_sessions (player_id, proxy_id, server_id, hidden, skin_texture, skin_signature,
+                                 protocol_version,
+                                 p_type, p_state, p_instance_id, p_map_id, p_start_time)
+        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        on conflict (player_id) do update
+            set proxy_id = excluded.proxy_id,
+                server_id = excluded.server_id,
+                hidden = excluded.hidden,
+                skin_texture = excluded.skin_texture,
+                skin_signature = excluded.skin_signature,
+                protocol_version = excluded.protocol_version,
+                p_type = excluded.p_type,
+                p_state = excluded.p_state,
+                p_instance_id = excluded.p_instance_id,
+                p_map_id = excluded.p_map_id,
+                p_start_time = excluded.p_start_time
+        returning player_id, created_at, proxy_id, server_id, hidden, username, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version)
+select s.player_id,
+       s.created_at,
+       s.proxy_id,
+       s.server_id,
+       s.hidden,
+       pd.username,
+       s.skin_texture,
+       s.skin_signature,
+       s.p_type,
+       s.p_state,
+       s.p_instance_id,
+       s.p_map_id,
+       s.p_start_time,
+       s.last_seen,
+       s.protocol_version
+from s
+         join player_data pd on pd.id = s.player_id
 `
 
 type UpsertPlayerSessionParams struct {
@@ -178,7 +249,6 @@ type UpsertPlayerSessionParams struct {
 	ProxyID         string
 	ServerID        *string
 	Hidden          bool
-	Username        *string
 	SkinTexture     string
 	SkinSignature   string
 	ProtocolVersion int32
@@ -189,13 +259,30 @@ type UpsertPlayerSessionParams struct {
 	PStartTime      *time.Time
 }
 
-func (q *Queries) UpsertPlayerSession(ctx context.Context, arg UpsertPlayerSessionParams) (*PlayerSession, error) {
+type UpsertPlayerSessionRow struct {
+	PlayerID        string
+	CreatedAt       time.Time
+	ProxyID         string
+	ServerID        *string
+	Hidden          bool
+	Username        string
+	SkinTexture     string
+	SkinSignature   string
+	PType           *string
+	PState          *string
+	PInstanceID     *string
+	PMapID          *string
+	PStartTime      *time.Time
+	LastSeen        pgtype.Timestamptz
+	ProtocolVersion int32
+}
+
+func (q *Queries) UpsertPlayerSession(ctx context.Context, arg UpsertPlayerSessionParams) (*UpsertPlayerSessionRow, error) {
 	row := q.db.QueryRow(ctx, upsertPlayerSession,
 		arg.PlayerID,
 		arg.ProxyID,
 		arg.ServerID,
 		arg.Hidden,
-		arg.Username,
 		arg.SkinTexture,
 		arg.SkinSignature,
 		arg.ProtocolVersion,
@@ -205,7 +292,7 @@ func (q *Queries) UpsertPlayerSession(ctx context.Context, arg UpsertPlayerSessi
 		arg.PMapID,
 		arg.PStartTime,
 	)
-	var i PlayerSession
+	var i UpsertPlayerSessionRow
 	err := row.Scan(
 		&i.PlayerID,
 		&i.CreatedAt,

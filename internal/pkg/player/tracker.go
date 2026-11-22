@@ -62,7 +62,7 @@ func NewTracker(p TrackerParams) (*Tracker, error) {
 	}, nil
 }
 
-func (t *Tracker) GetSession(ctx context.Context, playerId string) (*db.PlayerSession, error) {
+func (t *Tracker) GetSession(ctx context.Context, playerId string) (*db.GetPlayerSessionRow, error) {
 	s, err := t.queries.GetPlayerSession(ctx, playerId)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -70,24 +70,31 @@ func (t *Tracker) GetSession(ctx context.Context, playerId string) (*db.PlayerSe
 	return s, err
 }
 
-func (t *Tracker) GetAllSessions(ctx context.Context) ([]*db.PlayerSession, error) {
-	return t.queries.ListPlayerSessions(ctx)
+func (t *Tracker) GetAllSessions(ctx context.Context) ([]*db.GetPlayerSessionRow, error) {
+	rows, err := t.queries.ListPlayerSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sessions := make([]*db.GetPlayerSessionRow, len(rows))
+	for i, row := range rows {
+		sessions[i] = (*db.GetPlayerSessionRow)(row)
+	}
+	return sessions, nil
 }
 
 func (t *Tracker) CreateSession(
 	ctx context.Context, proxyId string, serverId *string, pd *playerService.PlayerData,
 	skinTexture, skinSignature string, connectedHost *string,
 	playerIP string, protocolVersion int, version string,
-) (*db.PlayerSession, error) {
+) (*db.GetPlayerSessionRow, error) {
 	isHidden, _ := pd.Settings[kafkaModel.SettingKey_Hidden].(bool)
 
 	// Upsert the session into the table
-	s, err := t.queries.UpsertPlayerSession(ctx, db.UpsertPlayerSessionParams{
+	row, err := t.queries.UpsertPlayerSession(ctx, db.UpsertPlayerSessionParams{
 		PlayerID:        pd.Id,
 		ServerID:        serverId,
 		ProxyID:         proxyId,
 		Hidden:          isHidden,
-		Username:        new(pd.Username),
 		SkinTexture:     skinTexture,
 		SkinSignature:   skinSignature,
 		ProtocolVersion: int32(protocolVersion),
@@ -95,6 +102,7 @@ func (t *Tracker) CreateSession(
 	if err != nil {
 		return nil, fmt.Errorf("failed to record session: %w", err)
 	}
+	s := (*db.GetPlayerSessionRow)(row)
 
 	go t.sendSessionUpdate(ctx, kafkaModel.SessionUpdateMessage{
 		Action:   kafkaModel.Session_Create,
@@ -104,7 +112,7 @@ func (t *Tracker) CreateSession(
 			CreatedAt:       s.CreatedAt,
 			ProxyId:         s.ProxyID,
 			Hidden:          s.Hidden,
-			Username:        *s.Username,
+			Username:        s.Username,
 			ProtocolVersion: int64(protocolVersion),
 			Skin: kafkaModel.Skin{
 				Texture:   s.SkinTexture,
@@ -152,14 +160,14 @@ func (t *Tracker) CreateSession(
 // still holds the session: a proxy the player has already left off must not delete the session they
 // made on the one they moved to, since every backend kicks the player on a session delete.
 func (t *Tracker) DeleteSession(ctx context.Context, playerId string, proxyId *string) (sessionLength int, err error) {
-	s, err := t.queries.DeletePlayerSession(ctx, playerId, proxyId)
+	createdAt, err := t.queries.DeletePlayerSession(ctx, playerId, proxyId)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil // Player session did not exist, or is held by another proxy.
 	} else if err != nil {
 		return 0, fmt.Errorf("failed to delete session: %w", err)
 	}
 
-	sessionLength = int(time.Since(s.CreatedAt).Milliseconds())
+	sessionLength = int(time.Since(createdAt).Milliseconds())
 	go t.sendSessionUpdate(ctx, kafkaModel.SessionUpdateMessage{
 		Action:   kafkaModel.Session_Delete,
 		PlayerId: playerId,
@@ -175,7 +183,7 @@ func (t *Tracker) DeleteSession(ctx context.Context, playerId string, proxyId *s
 	return sessionLength, nil
 }
 
-func (t *Tracker) TransferSession(ctx context.Context, playerId string, newPresence *kafkaModel.Presence) (*db.PlayerSession, bool, error) {
+func (t *Tracker) TransferSession(ctx context.Context, playerId string, newPresence *kafkaModel.Presence) (*db.GetPlayerSessionRow, bool, error) {
 	if newPresence == nil || newPresence.Type == "" {
 		panic("newPresence must not be nil") // Sanity, but would get us into a bad state if set.
 	}
@@ -226,7 +234,7 @@ func (t *Tracker) TransferSession(ctx context.Context, playerId string, newPrese
 	return s, isFirstPresence, nil
 }
 
-func (t *Tracker) UpdateSessionWithMetadata(ctx context.Context, s *db.PlayerSession, metadata map[string]interface{}) error {
+func (t *Tracker) UpdateSessionWithMetadata(ctx context.Context, s *db.GetPlayerSessionRow, metadata map[string]interface{}) error {
 	if s == nil {
 		return fmt.Errorf("session must not be nil")
 	}
@@ -236,7 +244,6 @@ func (t *Tracker) UpdateSessionWithMetadata(ctx context.Context, s *db.PlayerSes
 		ServerID:        s.ServerID,
 		ProxyID:         s.ProxyID,
 		Hidden:          s.Hidden,
-		Username:        s.Username,
 		SkinTexture:     s.SkinTexture,
 		SkinSignature:   s.SkinSignature,
 		ProtocolVersion: s.ProtocolVersion,
@@ -268,7 +275,7 @@ func (t *Tracker) UpdateSessionWithMetadata(ctx context.Context, s *db.PlayerSes
 			CreatedAt:       s.CreatedAt,
 			ProxyId:         s.ProxyID,
 			Hidden:          s.Hidden,
-			Username:        *s.Username,
+			Username:        s.Username,
 			ProtocolVersion: int64(s.ProtocolVersion),
 			Skin: kafkaModel.Skin{
 				Texture:   s.SkinTexture,
