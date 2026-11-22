@@ -92,7 +92,6 @@ func (q *Queries) GetPlayerSession(ctx context.Context, playerID string) (*GetPl
 }
 
 const listPlayerSessions = `-- name: ListPlayerSessions :many
-
 select s.player_id,
        s.created_at,
        s.proxy_id,
@@ -130,7 +129,6 @@ type ListPlayerSessionsRow struct {
 	ProtocolVersion int32
 }
 
-// The username is player_data's; player_sessions.username is no longer written.
 func (q *Queries) ListPlayerSessions(ctx context.Context) ([]*ListPlayerSessionsRow, error) {
 	rows, err := q.db.Query(ctx, listPlayerSessions)
 	if err != nil {
@@ -224,7 +222,7 @@ with s as (
                 p_instance_id = excluded.p_instance_id,
                 p_map_id = excluded.p_map_id,
                 p_start_time = excluded.p_start_time
-        returning player_id, created_at, proxy_id, server_id, hidden, username, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version)
+        returning player_id, created_at, proxy_id, server_id, hidden, skin_texture, skin_signature, p_type, p_state, p_instance_id, p_map_id, p_start_time, last_seen, protocol_version)
 select s.player_id,
        s.created_at,
        s.proxy_id,

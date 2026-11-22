@@ -1,5 +1,3 @@
--- The username is player_data's; player_sessions.username is no longer written.
-
 -- name: ListPlayerSessions :many
 select s.player_id,
        s.created_at,
