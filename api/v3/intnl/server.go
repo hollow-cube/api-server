@@ -53,7 +53,7 @@ const maintenanceMessage = `
 const wrongVersionMessage = `
 <bold><red>Your Minecraft version is not supported.</red></bold>
 
-<gray>Please try again on a supported version: <white>1.21.7 - 26.2</white></gray>
+<gray>Please try again on a supported version: <white>1.21.7 - 26.4.1</white></gray>
 
 <white><strikethrough>                </strikethrough> [ ʟɪɴᴋꜱ ] <strikethrough>                </strikethrough></white>
 
@@ -70,6 +70,8 @@ var allowedProtocolVersions = [...]int{
 	775, // 26.1, 26.1.1
 	776, // 26.2
 	777, // 26.3
+	778, // 26.4
+	779, // 26.4.1
 }
 
 // Let in only through the staging proxy and in local development, so a client version can be tried
